@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Position Sizer & Pyramiding</title>
+<style>
+:root{
+  --navy:#233f6b; --navy2:#1d365d; --ink:#172033; --muted:#737b86;
+  --line:#d9dde4; --yellow:#fff0c7; --green:#0a9b2a; --red:#c21d12;
+  --bg:#f5f7fa; --white:#fff;
+}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Segoe UI,Arial,sans-serif}
+.app{max-width:1180px;margin:28px auto;padding:0 20px 50px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px}
+h1{font-size:31px;margin:0;color:var(--navy);letter-spacing:.2px}
+.sub{color:var(--muted);margin-top:7px;font-size:15px}
+.tabs{display:flex;gap:7px;margin:18px 0}
+.tab{border:1px solid var(--line);background:#fff;padding:11px 20px;border-radius:8px;font-weight:700;color:var(--navy);cursor:pointer}
+.tab.active{background:var(--navy);color:#fff}
+.sheet{display:none;background:#fff;border:1px solid #dfe3e8;border-radius:10px;box-shadow:0 3px 12px rgba(20,35,55,.06);overflow:hidden}
+.sheet.active{display:block}
+.section-title{background:var(--navy);color:#fff;font-weight:800;padding:11px 15px;font-size:17px;letter-spacing:.2px}
+.content{padding:0 14px 22px}
+.grid{display:grid;grid-template-columns:1fr 150px;max-width:520px}
+.row{display:contents}.label,.value{border-bottom:1px solid var(--line);padding:9px 8px;font-size:15px}
+.label{font-weight:600}.value{font-weight:700;text-align:right}
+.input{width:100%;border:0;background:var(--yellow);font:inherit;text-align:right;padding:2px 4px;color:#1454b8;font-weight:700;outline:0}
+.input:focus{box-shadow:inset 0 -2px #3d70c9}
+.green{color:var(--green)} .red{color:var(--red)}
+.table-wrap{overflow-x:auto}.calc-table{border-collapse:collapse;width:100%;margin-top:0;min-width:760px}
+.calc-table th,.calc-table td{border:1px solid var(--line);padding:8px 9px;text-align:right}
+.calc-table th{font-weight:800;background:#f7f8fa}.calc-table th:first-child,.calc-table td:first-child{text-align:left}
+.calc-table .risk-head{background:#fff0c7;color:#153b74}
+.calc-table .total{font-weight:800;background:#f0f1f3}
+.note{font-size:13px;color:#555f69;padding:15px 8px 3px;line-height:1.45}
+.ladder{margin-top:25px}.ladder-grid{display:grid;grid-template-columns:1fr 150px;max-width:520px}
+.small-note{padding:13px 8px;color:#59616a;font-size:13px}
+.highlight{font-size:17px;color:var(--red);font-weight:900;background:#fff5d9}
+.pyramid-table{min-width:850px}.pyramid-table input{width:100%;border:0;background:var(--yellow);padding:5px;text-align:right;font-weight:700;color:#1454b8;outline:0}
+.pyramid-table input:focus{box-shadow:inset 0 -2px #3d70c9}
+.status{font-size:17px;font-weight:900;padding:10px 0}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px;background:#fbfcfd}
+.card .k{font-size:12px;color:var(--muted);font-weight:700}.card .v{font-size:19px;font-weight:850;margin-top:5px}
+.footer{font-size:12px;color:#7a818b;margin-top:12px}
+@media (max-width: 700px){
+  *{-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;overflow-x:hidden}
+  body{font-size:14px;background:#f3f5f8}
+  .app{width:100%;max-width:none;margin:0;padding:10px 8px 28px}
+  .top{display:block;margin:2px 2px 10px}
+  h1{font-size:24px;line-height:1.1}
+  .sub{font-size:12px;line-height:1.35}
+  .tabs{
+    display:flex;gap:6px;position:sticky;top:0;z-index:50;
+    margin:0 -8px 10px;padding:7px 8px;background:#f3f5f8;
+  }
+  .tab{flex:1;min-width:0;min-height:44px;padding:9px 5px;font-size:13px;border-radius:7px}
+  .sheet{width:100%;border-radius:9px;overflow:hidden}
+  .section-title{font-size:14px;padding:11px 10px;line-height:1.25}
+  .content{padding:0 7px 18px}
+  .grid,.ladder-grid{width:100%;max-width:none;grid-template-columns:minmax(0,1fr) minmax(120px,44%)}
+  .label,.value{min-width:0;padding:9px 5px;font-size:13px;min-height:43px}
+  .label{line-height:1.25}
+  .value{justify-content:flex-end}
+  .input{width:100%;max-width:100%;min-height:36px;padding:6px 4px;font-size:16px;border-radius:3px}
+  .ladder{margin-top:18px}
+  .small-note{font-size:11.5px;line-height:1.4;padding:9px 5px}
+  .note{font-size:11.5px;line-height:1.45;padding:10px 5px 2px}
+  .highlight{font-size:15px}
+
+  /* Position-size matrix: readable cards instead of a squeezed spreadsheet */
+  .table-wrap{width:100%;overflow:visible}
+  .calc-table{width:100%;min-width:0;border-collapse:separate;border-spacing:0;display:block}
+  .calc-table thead{display:none}
+  .calc-table tbody{display:block;width:100%}
+  .calc-table tbody tr{
+    display:grid;grid-template-columns:1fr 1fr;
+    width:100%;margin:7px 0;border:1px solid #d9dde4;
+    border-radius:8px;overflow:hidden;background:#fff;
+  }
+  .calc-table tbody td{
+    min-width:0;padding:9px 7px;border:0;border-bottom:1px solid #e2e5e9;
+    font-size:13px;text-align:right;line-height:1.2;
+  }
+  .calc-table tbody td:first-child{
+    grid-column:1/-1;text-align:left;background:#f5f7fa;
+    color:var(--navy);font-weight:800;border-bottom:1px solid #d9dde4;
+  }
+  .calc-table tbody td:nth-child(2),
+  .calc-table tbody td:nth-child(4){border-right:1px solid #e2e5e9}
+  .calc-table tbody td:nth-child(4),
+  .calc-table tbody td:nth-child(5){border-bottom:0}
+  .calc-table:not(.pyramid-table) tbody tr:nth-child(1) td:nth-child(2)::before{content:"0.5%";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .calc-table:not(.pyramid-table) tbody tr:nth-child(1) td:nth-child(3)::before{content:"1.0%";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .calc-table:not(.pyramid-table) tbody tr:nth-child(1) td:nth-child(4)::before{content:"1.5%";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .calc-table:not(.pyramid-table) tbody tr:nth-child(1) td:nth-child(5)::before{content:"2.0%";float:left;color:#6b7280;font-size:10px;font-weight:800}
+
+  /* Pyramid cards — deliberately separate from Position Sizer matrix */
+  .pyramid-table{width:100%;min-width:0;border-collapse:separate;border-spacing:0;display:block}
+  .pyramid-table thead{display:none}
+  .pyramid-table tbody{display:block;width:100%}
+  .pyramid-table tbody tr{
+    display:grid;grid-template-columns:1fr 1fr;
+    width:100%;margin:8px 0;border:1px solid #d9dde4;
+    border-radius:8px;overflow:hidden;background:#fff;
+  }
+  .pyramid-table tbody td{
+    min-width:0;padding:8px 7px;border:0;border-bottom:1px solid #e2e5e9;
+    font-size:12.5px;text-align:right;line-height:1.2;
+  }
+  .pyramid-table tbody td:first-child{
+    grid-column:1/-1;text-align:left;background:#f5f7fa;
+    color:var(--navy);font-weight:800;border-bottom:1px solid #d9dde4;
+  }
+  .pyramid-table tbody td:nth-child(2)::before{content:"Qty";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .pyramid-table tbody td:nth-child(3)::before{content:"Entry";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .pyramid-table tbody td:nth-child(4)::before{content:"Stop";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .pyramid-table tbody td:nth-child(5)::before{content:"Invested";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .pyramid-table tbody td:nth-child(6)::before{content:"Risk";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .pyramid-table tbody td:nth-child(7)::before{content:"Risk %";float:left;color:#6b7280;font-size:10px;font-weight:800}
+  .pyramid-table tbody td:nth-child(2),
+  .pyramid-table tbody td:nth-child(4),
+  .pyramid-table tbody td:nth-child(6){border-right:1px solid #e2e5e9}
+  .pyramid-table tbody td:nth-child(6),
+  .pyramid-table tbody td:nth-child(7){border-bottom:0}
+  .pyramid-table input{width:100%;min-width:0;min-height:34px;padding:5px 3px;font-size:16px}
+  .pyramid-table tfoot{display:block;width:100%}
+  .pyramid-table tfoot tr{
+    display:grid;grid-template-columns:1fr 1fr;width:100%;
+    border:1px solid #d9dde4;border-radius:8px;overflow:hidden;
+    background:#f0f1f3;
+  }
+  .pyramid-table tfoot td{padding:9px 7px;border:0;font-size:12.5px}
+  .pyramid-table tfoot td:first-child{grid-column:1/-1}
+  .footer{text-align:center;font-size:10.5px}
+}</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div>
+      <h1>POSITION SIZER</h1>
+      <div class="sub" id="subtitle">How many shares to buy for a chosen % of capital at risk — Excel-compatible calculations.</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="position">Position Sizer</button>
+    <button class="tab" data-tab="pyramid">Pyramiding Calculator</button>
+  </div>
+
+  <section id="position" class="sheet active">
+    <div class="section-title">⚙ INPUTS <span style="font-weight:500;font-size:13px"> (edit yellow cells)</span></div>
+    <div class="content">
+      <div class="grid">
+        <div class="label">Net Worth (capital) ₹</div><div class="value"><input id="capital" class="input" type="number" value="150000" step="100"></div>
+        <div class="label">Entry Price ₹</div><div class="value"><input id="entry" class="input" type="number" value="457.90" step="0.01"></div>
+        <div class="label">Stop Loss ₹</div><div class="value"><input id="stop" class="input" type="number" value="448.00" step="0.01"></div>
+        <div class="label">Delivery Brokerage %</div><div class="value"><input id="broker" class="input" type="number" value="0.23" step="0.01"></div>
+        <div class="label">Risk on Investment (per-share, incl. brokerage)</div><div class="value" id="riskPerSharePct">—</div>
+      </div>
+
+      <div style="margin-top:25px" class="section-title">📐 POSITION SIZE <span style="font-weight:500;font-size:13px"> for selected risk</span></div>
+      <div class="grid" style="margin-top:0">
+        <div class="label">Risk % of capital</div>
+        <div class="value highlight"><input id="selectedRisk" class="input" type="number" value="1.0" min="0" step="0.05" inputmode="decimal"></div>
+        <div class="label">Shares to buy (exact)</div><div class="value" id="selectedExactShares">—</div>
+        <div class="label">Shares to buy (rounded)</div><div class="value" id="selectedRoundedShares">—</div>
+        <div class="label">Investment ₹</div><div class="value" id="selectedInvestment">—</div>
+        <div class="label">Actual risk ₹</div><div class="value" id="selectedActualRisk">—</div>
+        <div class="label">Actual risk % of capital</div><div class="value" id="selectedActualRiskPct">—</div>
+      </div>
+      <div class="note">Enter the risk you want to use — for example 0.5%, 1.0%, 1.5% or 2.0%. The calculator shows only that selected risk level. Delivery Brokerage % remains a separate input and changes the per-share risk calculation.</div>
+
+      <div class="ladder">
+        <div class="section-title">🎯 WIN-RATE RISK LADDER <span style="font-weight:500;font-size:13px">(auto — from your journal)</span></div>
+        <div class="content">
+          <div class="ladder-grid">
+            <div class="label">Baseline risk %</div><div class="value"><input id="baseRisk" class="input" type="number" value="1.5" step=".05"></div>
+            <div class="label">Step per adjustment %</div><div class="value"><input id="stepRisk" class="input" type="number" value=".25" step=".05"></div>
+            <div class="label">Max risk cap %</div><div class="value"><input id="maxRisk" class="input" type="number" value="2.5" step=".05"></div>
+            <div class="label">Min risk floor %</div><div class="value"><input id="minRisk" class="input" type="number" value="1.0" step=".05"></div>
+            <div class="label">Rule</div><div class="small-note">+step after 2 wins in a row · −step after 2 losses in a row</div>
+            <div class="label">Current win rate (closed)</div><div class="value green">—</div>
+            <div class="label">► CURRENT RISK % (next trade)</div>
+            <div class="value highlight" id="currentRiskDisplay">—</div>
+            <div class="label">► Shares to buy at current risk</div><div class="value" id="currentShares">—</div>
+            <div class="label">► Investment ₹</div><div class="value" id="currentInvestment">—</div>
+            <div class="label">► Actual risk ₹ / % of capital</div><div class="value" id="currentActualRisk">—</div>
+          </div>
+          <div class="small-note">This standalone version starts the ladder at the baseline. When connected to your Trade Log, it can reproduce the Excel streak logic exactly: two consecutive wins increase risk by one step up to the cap; two consecutive losses reduce it down to the floor.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pyramid" class="sheet">
+    <div class="section-title">PYRAMIDING CALCULATOR</div>
+    <div class="content">
+      <div class="sub" style="padding:12px 8px 16px">Add to a winner in tranches — each with its own stop. Shows blended average, total risk, and whether the position is already risk-free.</div>
+      <div class="grid">
+        <div class="label">Capital ₹</div><div class="value"><input id="pCapital" class="input" type="number" value="150000" step="100"></div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:18px">
+        <table class="calc-table pyramid-table">
+          <thead><tr><th>Tranche</th><th>Qty</th><th>Entry ₹</th><th>Stop ₹</th><th>Invested ₹</th><th>Risk ₹</th><th>Risk % cap</th></tr></thead>
+          <tbody id="pyramidRows"></tbody>
+          <tfoot id="pyramidTotal"></tfoot>
+        </table>
+      </div>
+
+      <div class="grid" style="margin-top:16px">
+        <div class="label">Blended avg entry ₹</div><div class="value" id="blend">—</div>
+        <div class="label">Current price ₹</div><div class="value"><input id="currentPrice" class="input" type="number" value="120" step=".01"></div>
+        <div class="label">Open P&L ₹</div><div class="value" id="openPnl">—</div>
+        <div class="label">Open P&L %</div><div class="value" id="openPnlPct">—</div>
+        <div class="label">P&L if EVERY stop hits ₹</div><div class="value" id="stopPnl">—</div>
+        <div class="label">► Position risk-free?</div><div class="value" id="riskFree">—</div>
+      </div>
+      <div class="note">Rule from the workbook: only add to a winner on a fresh Strong-Start trigger — never average down. As you add higher, raise stops on earlier lots too. Keep TOTAL risk % within the dashboard open-risk budget.</div>
+    </div>
+  </section>
+  <div class="footer">Built as a browser-based calculator. No Excel required. Values recalculate instantly.</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const money=n=>Number.isFinite(n) ? "₹"+n.toLocaleString("en-IN",{maximumFractionDigits:0}) : "—";
+const money2=n=>Number.isFinite(n) ? "₹"+n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+const pct=n=>Number.isFinite(n) ? (n*100).toFixed(2)+"%" : "—";
+const num=id=>parseFloat($(id).value)||0;
+
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active"); $(b.dataset.tab).classList.add("active");
+});
+
+function positionCalc(){
+  const c=num("capital"), e=num("entry"), s=num("stop"), br=num("broker")/100;
+  // Exact Excel formula: 1 - ((stop/(1+broker))/(entry*(1+broker)))
+  const rps=(e && br>=0) ? 1-((s/(1+br))/(e*(1+br))) : NaN;
+  $("riskPerSharePct").textContent=pct(rps);
+  const selectedRiskPct=Math.max(0,num("selectedRisk"));
+  const selectedRisk=selectedRiskPct/100;
+  const exactShares=(c && e && rps>0) ? (c*selectedRisk)/(rps*e) : NaN;
+  const roundedShares=Number.isFinite(exactShares) ? Math.floor(exactShares) : NaN;
+  const investment=Number.isFinite(roundedShares) ? roundedShares*e : NaN;
+  const actualRisk=Number.isFinite(roundedShares) ? roundedShares*(e-s) : NaN;
+  const actualRiskPct=(c && Number.isFinite(actualRisk)) ? actualRisk/c : NaN;
+
+  $("selectedExactShares").textContent=Number.isFinite(exactShares)?exactShares.toFixed(1):"—";
+  $("selectedRoundedShares").textContent=Number.isFinite(roundedShares)?roundedShares.toLocaleString("en-IN"):"—";
+  $("selectedInvestment").textContent=money(investment);
+  $("selectedActualRisk").textContent=money(actualRisk);
+  $("selectedActualRiskPct").textContent=pct(actualRiskPct);
+
+  const base=num("baseRisk")/100, step=num("stepRisk")/100, max=num("maxRisk")/100, min=num("minRisk")/100;
+  // Current Risk % is intentionally editable. It is independent of the baseline,
+  // so entering 1.00%, 1.25%, 1.50%, 2.00%, etc. immediately sizes the trade
+  // at that exact risk level. If the value is outside the ladder floor/cap,
+  // the user's entered value is still respected.
+  const current=Math.max(0, num("selectedRisk")/100);
+  const sh=rps>0 ? Math.floor(c*current/rps/e) : 0;
+  $("currentRiskDisplay").textContent=pct(current);
+  $("currentShares").textContent=Number.isFinite(sh)?sh.toLocaleString("en-IN"):"—";
+  $("currentInvestment").textContent=money(sh*e);
+  $("currentActualRisk").textContent=money(sh*(e-s))+" / "+pct((sh*(e-s))/c);
+}
+["capital","entry","stop","broker","baseRisk","stepRisk","maxRisk","minRisk","selectedRisk"].forEach(id=>$(id).addEventListener("input",positionCalc));
+
+const tranches=[
+  ["Base (1st entry)",205,241.57,235],
+  ["Add 1",150,254.97,248],
+  ["Add 2","","",""],
+  ["Add 3","","",""]
+];
+
+function renderPyramidRows(){
+  $("pyramidRows").innerHTML=tranches.map((t,i)=>`
+    <tr>
+      <td>${t[0]}</td>
+      <td><input data-q="${i}" type="number" inputmode="decimal" step="1" ${t[1]!==""?`value="${t[1]}"`:""}></td>
+      <td><input data-e="${i}" type="number" inputmode="decimal" step=".01" ${t[2]!==""?`value="${t[2]}"`:""}></td>
+      <td><input data-s="${i}" type="number" inputmode="decimal" step=".01" ${t[3]!==""?`value="${t[3]}"`:""}></td>
+      <td data-invested="${i}">—</td>
+      <td data-risk="${i}">—</td>
+      <td data-riskpct="${i}">—</td>
+    </tr>`).join("");
+
+  document.querySelectorAll("#pyramidRows input").forEach(x=>x.addEventListener("input",pyramidCalc));
+}
+
+function pyramidCalc(){
+  const cap=num("pCapital");
+  const rows=tranches.map((t,i)=>{
+    const q=parseFloat(document.querySelector(`[data-q="${i}"]`)?.value)||0;
+    const e=parseFloat(document.querySelector(`[data-e="${i}"]`)?.value)||0;
+    const s=parseFloat(document.querySelector(`[data-s="${i}"]`)?.value)||0;
+    const inv=q*e, risk=q*(e-s);
+    const invEl=document.querySelector(`[data-invested="${i}"]`);
+    const riskEl=document.querySelector(`[data-risk="${i}"]`);
+    const pctEl=document.querySelector(`[data-riskpct="${i}"]`);
+    if(invEl) invEl.textContent=money(inv);
+    if(riskEl) riskEl.textContent=money(risk);
+    if(pctEl) pctEl.textContent=cap?pct(risk/cap):"—";
+    return {name:t[0],q,e,s,inv,risk};
+  });
+
+  const tq=rows.reduce((a,r)=>a+r.q,0);
+  const tinv=rows.reduce((a,r)=>a+r.inv,0);
+  const trisk=rows.reduce((a,r)=>a+r.risk,0);
+  const blend=tq?tinv/tq:NaN;
+  const cp=num("currentPrice");
+
+  $("pyramidTotal").innerHTML=`<tr class="total">
+    <td>TOTAL</td><td>${tq.toLocaleString("en-IN")}</td><td></td><td></td>
+    <td>${money(tinv)}</td><td>${money(trisk)}</td><td>${cap?pct(trisk/cap):"—"}</td>
+  </tr>`;
+
+  $("blend").textContent=money2(blend);
+
+  const open=tq*cp-tinv;
+  $("openPnl").textContent=money2(open);
+  $("openPnl").className="value "+(open>=0?"green":"red");
+  $("openPnlPct").textContent=tinv?pct(open/tinv):"—";
+
+  // Exact stop outcome: total proceeds at each tranche stop minus total invested.
+  const stopPnl=rows.reduce((a,r)=>a+(r.q*r.s),0)-tinv;
+  $("stopPnl").textContent=money2(stopPnl);
+  $("stopPnl").className="value "+(stopPnl>=0?"green":"red");
+  $("riskFree").textContent=stopPnl>0
+    ?"YES — stops lock in a profit"
+    :"NO — "+money(Math.abs(stopPnl))+" still at risk";
+  $("riskFree").className="value "+(stopPnl>0?"green":"red");
+}
+
+function numFromVal(v){return parseFloat(v)||0}
+$("pCapital").oninput=pyramidCalc; $("currentPrice").oninput=pyramidCalc;
+renderPyramidRows(); positionCalc(); pyramidCalc();
+</script>
+</body>
+</html>
